@@ -5,10 +5,15 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.0.9] - 2026-12-03
+
 ### Added
 
 - `bkp status` marks logged projects that are absent from the current config as
   `[disabled]`, while retaining their last-run details.
+- Command-only projects can use `prepare_command` and `track_file` to hash a
+  generated file and skip the transfer command when its contents are unchanged
+  from the last successful run.
 
 ## [0.0.8] - 2026-12-03
 

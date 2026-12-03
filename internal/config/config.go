@@ -20,6 +20,8 @@ type Project struct {
 	BaseDir        string `yaml:"base_dir"`
 	File           string `yaml:"file"`
 	Command        string `yaml:"command"`
+	PrepareCommand string `yaml:"prepare_command"`
+	TrackFile      string `yaml:"track_file"`
 	Compress       *bool  `yaml:"compress"`
 	Timestamp      *bool  `yaml:"timestamp"`
 	SkipUnchanged  *bool  `yaml:"skip_unchanged"`
@@ -182,6 +184,7 @@ func (c *Config) expandPaths() {
 	for i := range c.Projects {
 		c.Projects[i].BaseDir = expandPath(c.Projects[i].BaseDir)
 		c.Projects[i].File = expandPath(c.Projects[i].File)
+		c.Projects[i].TrackFile = expandPath(c.Projects[i].TrackFile)
 	}
 }
 
@@ -219,6 +222,15 @@ func (c *Config) Validate() error {
 		}
 		if p.Command == "" {
 			return fmt.Errorf("project %q: command is required", p.Name)
+		}
+		if p.TrackFile != "" && p.PrepareCommand == "" {
+			return fmt.Errorf("project %q: prepare_command is required when track_file is set", p.Name)
+		}
+		if p.PrepareCommand != "" && p.TrackFile == "" {
+			return fmt.Errorf("project %q: track_file is required when prepare_command is set", p.Name)
+		}
+		if p.TrackFile != "" && p.File != "" {
+			return fmt.Errorf("project %q: track_file is only supported for command-only projects", p.Name)
 		}
 		if seen[p.Name] {
 			return fmt.Errorf("duplicate project name: %q", p.Name)

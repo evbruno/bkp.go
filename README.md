@@ -112,6 +112,8 @@ Project fields:
 - `base_dir`: working directory where source file lives (optional for command-only projects)
 - `file`: source file or directory (relative to `base_dir`); globs like `*` are not supported — point at the directory instead. Omit `file` and `base_dir` when the command creates its own backup.
 - `command`: command to run for backup; `{{file}}` is replaced with artifact path for file-based projects
+- `prepare_command`: optional command-only generation step, used with `track_file`
+- `track_file`: file produced by `prepare_command` to hash before transfer; relative paths are resolved from `base_dir`
 - `compress`: gzip before command (default: `true`)
 - `timestamp`: timestamp suffix for gzip filename (default: `true`)
 - `skip_unchanged`: skip when SHA1 matches latest successful run (default: `true`)
@@ -137,7 +139,7 @@ Example, backing up everything inside `/data/exa/walle`:
 ```
 - If `command` does not contain `{{file}}`, it runs as-is.
 
-Commands run with `sh -c` in `base_dir` (or the bkp process's current directory if omitted). A command-only project runs the command directly, without source-file hashing, compression, or skip-unchanged checks. Set `base_dir` alone if the command needs a specific working directory.
+Commands run with `sh -c` in `base_dir` (or the bkp process's current directory if omitted). A basic command-only project runs the command directly, without source-file hashing, compression, or skip-unchanged checks. To hash a generated file and skip its transfer when unchanged, configure `prepare_command` to generate it, `track_file` to name the stable output path, and `command` to validate/transfer it. `prepare_command` runs on each invocation; when the file hash matches the last successful backup, bkp logs `skipped` and does not run `command`.
 
 Example, backing up a PostgreSQL database directly to two rclone remotes:
 
@@ -153,7 +155,21 @@ projects:
       rclone copy "$backup" r2:app-bkps/api.ex_wallet/
 ```
 
-Here, omit `file`: bkp executes the multi-line command as provided, and logs its status and duration without expecting a local source file.
+For change detection, split generation from transfer and use a stable filename:
+
+```yaml
+  - name: jobtracker-pg-dump
+    base_dir: /data/pg-data-bkp
+    prepare_command: |
+      docker exec infrastructure-postgres pg_dump -U jobtracker_backup -d jobtracker -Fc > jobtracker.dump
+    track_file: jobtracker.dump
+    command: |
+      docker exec -i infrastructure-postgres pg_restore --list < jobtracker.dump | head
+      rclone copy jobtracker.dump oci:app-bkps/api.ex_wallet/ &&
+      rclone copy jobtracker.dump r2:app-bkps/api.ex_wallet/
+```
+
+`track_file` must identify the same output path on every run. The earlier single-command form remains useful when every invocation should run unconditionally.
 
 ## Output and status
 

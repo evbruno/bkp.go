@@ -150,6 +150,41 @@ func TestRun_CommandOnlyProject(t *testing.T) {
 	}
 }
 
+func TestRun_TrackedCommandOnlySkipsUnchangedAndRunsWhenChanged(t *testing.T) {
+	dir := t.TempDir()
+	tracked := filepath.Join(dir, "dump.sql")
+	sent := filepath.Join(dir, "sent.txt")
+	project := config.Project{
+		Name: "generated", BaseDir: dir, TrackFile: "dump.sql",
+		PrepareCommand: "printf first > dump.sql",
+		Command:        "echo sent >> " + sent,
+	}
+	cfg := &config.Config{Target: filepath.Join(dir, "store.sqlite3"), Projects: []config.Project{project}}
+	cfg.BackupSelf = boolPtr(false)
+	st := newTestStore(t)
+
+	if got := Run(cfg, st, Options{})[0]; got.Status != "ok" || len(got.SHA1) != 40 {
+		t.Fatalf("first run = %+v, want ok with SHA1", got)
+	}
+	if got := Run(cfg, st, Options{})[0]; got.Status != "skipped" {
+		t.Fatalf("unchanged run status = %q, want skipped", got.Status)
+	}
+	cfg.Projects[0].PrepareCommand = "printf changed > dump.sql"
+	if got := Run(cfg, st, Options{})[0]; got.Status != "ok" {
+		t.Fatalf("changed run = %+v, want ok", got)
+	}
+	content, err := os.ReadFile(sent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(string(content), "sent") != 2 {
+		t.Errorf("transfer ran %d times, want 2", strings.Count(string(content), "sent"))
+	}
+	if _, err := os.Stat(tracked); err != nil {
+		t.Fatalf("tracked dump missing: %v", err)
+	}
+}
+
 func TestRun_DryRunSkipsExecution(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "app.db"), []byte("data"), 0o644); err != nil {

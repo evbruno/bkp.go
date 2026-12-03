@@ -236,6 +236,9 @@ func runCommandProject(p config.Project, st *store.Store, opts Options, start ti
 	if opts.DryRun {
 		return Result{Project: p.Name, Status: "dry-run", Duration: time.Since(start)}
 	}
+	if p.TrackFile != "" {
+		return runTrackedCommandProject(p, st, opts, start)
+	}
 	opts.report(p.Name, "running command")
 	err := runShell(p.Command, p.BaseDir)
 	duration := time.Since(start)
@@ -250,6 +253,71 @@ func runCommandProject(p config.Project, st *store.Store, opts Options, start ti
 		return Result{Project: p.Name, Status: "error", Error: logErr.Error(), Duration: duration}
 	}
 	return Result{Project: p.Name, Status: status, Error: message, Duration: duration}
+}
+
+// runTrackedCommandProject generates an artifact, hashes it, and only invokes
+// the transfer command when its contents differ from the last successful run.
+func runTrackedCommandProject(p config.Project, st *store.Store, opts Options, start time.Time) Result {
+	sourcePath := p.TrackFile
+	if !filepath.IsAbs(sourcePath) {
+		sourcePath = filepath.Join(p.BaseDir, sourcePath)
+	}
+	fail := func(err error, size int64, sum string) Result {
+		duration := time.Since(start)
+		_ = st.InsertLog(store.LogRow{
+			Timestamp: start, Project: p.Name, FilePath: sourcePath,
+			FileSize: size, Status: "error", Error: err.Error(),
+			DurationMs: duration.Milliseconds(), SHA1: sum,
+		})
+		return Result{Project: p.Name, FileName: filepath.Base(sourcePath), SHA1: sum, Status: "error", Error: err.Error(), Duration: duration}
+	}
+
+	opts.report(p.Name, "running prepare_command")
+	if err := runShell(p.PrepareCommand, p.BaseDir); err != nil {
+		return fail(fmt.Errorf("prepare_command failed: %w", err), 0, "")
+	}
+	info, err := os.Stat(sourcePath)
+	if err != nil {
+		return fail(fmt.Errorf("stat tracked file: %w", err), 0, "")
+	}
+	if info.IsDir() {
+		return fail(fmt.Errorf("track_file must be a regular file, got directory: %s", sourcePath), 0, "")
+	}
+	sum, err := sha1File(sourcePath)
+	if err != nil {
+		return fail(fmt.Errorf("hash tracked file: %w", err), info.Size(), "")
+	}
+	if p.SkipUnchangedEnabled() {
+		lastSHA1, found, err := st.LatestOKSHA1(p.Name)
+		if err != nil {
+			return fail(fmt.Errorf("checking last backup: %w", err), info.Size(), sum)
+		}
+		if found && lastSHA1 == sum {
+			duration := time.Since(start)
+			if err := st.InsertLog(store.LogRow{
+				Timestamp: start, Project: p.Name, FilePath: sourcePath,
+				FileSize: info.Size(), Status: "skipped",
+				DurationMs: duration.Milliseconds(), SHA1: sum,
+			}); err != nil {
+				return Result{Project: p.Name, FileName: filepath.Base(sourcePath), SHA1: sum, Status: "error", Error: err.Error(), Duration: duration}
+			}
+			return Result{Project: p.Name, FileName: filepath.Base(sourcePath), SHA1: sum, Status: "skipped", Duration: duration}
+		}
+	}
+
+	opts.report(p.Name, "running command for changed file")
+	if err := runShell(p.Command, p.BaseDir); err != nil {
+		return fail(fmt.Errorf("command failed: %w", err), info.Size(), sum)
+	}
+	duration := time.Since(start)
+	if err := st.InsertLog(store.LogRow{
+		Timestamp: start, Project: p.Name, FilePath: sourcePath,
+		FileSize: info.Size(), Status: "ok",
+		DurationMs: duration.Milliseconds(), SHA1: sum,
+	}); err != nil {
+		return Result{Project: p.Name, FileName: filepath.Base(sourcePath), SHA1: sum, Status: "error", Error: err.Error(), Duration: duration}
+	}
+	return Result{Project: p.Name, FileName: filepath.Base(sourcePath), SHA1: sum, Status: "ok", Duration: duration}
 }
 
 func runSelf(cfg *config.Config, st *store.Store, opts Options) Result {
