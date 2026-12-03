@@ -5,6 +5,11 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- `bkp status` marks logged projects that are absent from the current config as
+  `[disabled]`, while retaining their last-run details.
+
 ## [0.0.8] - 2026-12-03
 
 ### Added

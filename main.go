@@ -277,7 +277,11 @@ func runStatus(args []string) {
 		os.Exit(1)
 	}
 
-	printLatest(rows)
+	configuredProjects := make(map[string]struct{}, len(cfg.Projects))
+	for _, project := range cfg.Projects {
+		configuredProjects[project.Name] = struct{}{}
+	}
+	printLatest(rows, configuredProjects)
 }
 
 func printSummary(title string, results []runner.Result) bool {
@@ -317,7 +321,7 @@ func printSummary(title string, results []runner.Result) bool {
 	return failed
 }
 
-func printLatest(rows []store.LogRow) {
+func printLatest(rows []store.LogRow, configuredProjects map[string]struct{}) {
 	if len(rows) == 0 {
 		fmt.Println("No backup_log rows found.")
 		return
@@ -334,7 +338,7 @@ func printLatest(rows []store.LogRow) {
 		duration := time.Duration(r.DurationMs) * time.Millisecond
 
 		fmt.Fprintf(w, "%s\t%s\t%s\t%d\t%s\t%s\t%s\n",
-			r.Project,
+			statusProjectName(r.Project, configuredProjects),
 			r.Timestamp.UTC().Format("2006-01-02 15:04:05"),
 			r.Status,
 			r.FileSize,
@@ -345,4 +349,14 @@ func printLatest(rows []store.LogRow) {
 	}
 
 	w.Flush()
+}
+
+func statusProjectName(name string, configuredProjects map[string]struct{}) string {
+	if name == "orchestrator" {
+		return name
+	}
+	if _, enabled := configuredProjects[name]; !enabled {
+		return name + " [disabled]"
+	}
+	return name
 }

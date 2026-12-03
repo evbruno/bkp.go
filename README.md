@@ -178,7 +178,7 @@ Then it prints a summary table (in config order) with these columns:
 - `DURATION`
 - `ERROR`
 
-`bkp status` is read-only: it prints the latest logged row per project and never executes backup commands.
+`bkp status` is read-only: it prints the latest logged row per project and never executes backup commands. Projects present in the log but absent from the currently loaded config are marked `[disabled]`; their displayed status and metrics are still from their last run.
 
 ## Dry run
 
