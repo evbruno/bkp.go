@@ -5,6 +5,18 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.0.10] - 2026-12-03
+
+### Added
+
+- Shell commands stream stdout and stderr to the terminal while running; stderr
+  remains available in error messages.
+
+### Fixed
+
+- Command-only projects may set `base_dir` as their working directory without
+  also specifying a source `file`.
+
 ## [0.0.9] - 2026-12-03
 
 ### Added

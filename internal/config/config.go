@@ -217,9 +217,6 @@ func (c *Config) Validate() error {
 		if p.File != "" && p.BaseDir == "" {
 			return fmt.Errorf("project %q: base_dir is required when file is set", p.Name)
 		}
-		if p.File == "" && p.BaseDir != "" {
-			return fmt.Errorf("project %q: file is required when base_dir is set", p.Name)
-		}
 		if p.Command == "" {
 			return fmt.Errorf("project %q: command is required", p.Name)
 		}
