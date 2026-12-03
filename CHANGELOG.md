@@ -9,8 +9,10 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- Command-only projects can run backup commands that create their own artifacts,
-  without requiring a source file or file hashing/compression.
+- Projects may omit `file` and run a self-contained command that creates and
+  transfers its own backup artifact. These command-only jobs skip source-file
+  hashing, compression, and unchanged-file checks; `base_dir` is optional and
+  sets the command's working directory when provided.
 
 ## [0.0.7] - 2026-10-07
 
