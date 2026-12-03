@@ -149,6 +149,22 @@ projects:
 	}
 }
 
+func TestLoad_CommandOnlyProject(t *testing.T) {
+	path := writeYAML(t, `
+backup_self: false
+projects:
+  - name: postgres
+    command: echo backup
+`)
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load returned unexpected error: %v", err)
+	}
+	if cfg.Projects[0].File != "" || cfg.Projects[0].BaseDir != "" {
+		t.Fatalf("command-only project unexpectedly has source path: %+v", cfg.Projects[0])
+	}
+}
+
 func TestLoad_DuplicateProjectNames(t *testing.T) {
 	path := writeYAML(t, `
 target: /tmp/backups.sqlite3

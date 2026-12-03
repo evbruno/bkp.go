@@ -109,9 +109,9 @@ Top-level fields:
 Project fields:
 
 - `name`: unique project name
-- `base_dir`: working directory where source file lives
-- `file`: source file or directory (relative to `base_dir`); globs like `*` are not supported — point at the directory instead
-- `command`: command to run for backup; `{{file}}` is replaced with artifact path
+- `base_dir`: working directory where source file lives (optional for command-only projects)
+- `file`: source file or directory (relative to `base_dir`); globs like `*` are not supported — point at the directory instead. Omit `file` and `base_dir` when the command creates its own backup.
+- `command`: command to run for backup; `{{file}}` is replaced with artifact path for file-based projects
 - `compress`: gzip before command (default: `true`)
 - `timestamp`: timestamp suffix for gzip filename (default: `true`)
 - `skip_unchanged`: skip when SHA1 matches latest successful run (default: `true`)
@@ -137,7 +137,23 @@ Example, backing up everything inside `/data/exa/walle`:
 ```
 - If `command` does not contain `{{file}}`, it runs as-is.
 
-Commands run with `sh -c` in `base_dir`.
+Commands run with `sh -c` in `base_dir` (or the bkp process's current directory if omitted). A command-only project runs the command directly, without source-file hashing, compression, or skip-unchanged checks. Set `base_dir` alone if the command needs a specific working directory.
+
+Example, backing up a PostgreSQL database directly to two rclone remotes:
+
+```yaml
+projects:
+  - name: jobtracker-pg-dump
+    base_dir: /data/pg-data-bkp
+    command: |
+      backup="/data/pg-data-bkp/jobtracker-$(date -u +%Y%m%dT%H%M%SZ).dump"
+      docker exec infrastructure-postgres pg_dump -U jobtracker_backup -d jobtracker -Fc > "$backup"
+      docker exec -i infrastructure-postgres pg_restore --list < "$backup" | head
+      rclone copy "$backup" oci:app-bkps/api.ex_wallet/ &&
+      rclone copy "$backup" r2:app-bkps/api.ex_wallet/
+```
+
+Here, omit `file`: bkp executes the multi-line command as provided, and logs its status and duration without expecting a local source file.
 
 ## Output and status
 

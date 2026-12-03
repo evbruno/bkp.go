@@ -99,6 +99,9 @@ func (o Options) reportDone(r Result) {
 
 func runProject(p config.Project, st *store.Store, opts Options) Result {
 	start := time.Now()
+	if p.File == "" {
+		return runCommandProject(p, st, opts, start)
+	}
 	sourcePath := filepath.Join(p.BaseDir, p.File)
 	var sent string // set once command is about to run
 
@@ -225,6 +228,28 @@ func runProject(p config.Project, st *store.Store, opts Options) Result {
 	}
 
 	return Result{Project: p.Name, FileName: p.File, Artifact: sent, SHA1: sha1sum, Status: "ok", Duration: duration}
+}
+
+// runCommandProject runs a self-contained backup command that creates and
+// transfers its own artifact. It intentionally has no source-file hash.
+func runCommandProject(p config.Project, st *store.Store, opts Options, start time.Time) Result {
+	if opts.DryRun {
+		return Result{Project: p.Name, Status: "dry-run", Duration: time.Since(start)}
+	}
+	opts.report(p.Name, "running command")
+	err := runShell(p.Command, p.BaseDir)
+	duration := time.Since(start)
+	status, message := "ok", ""
+	if err != nil {
+		status, message = "error", fmt.Sprintf("command failed: %v", err)
+	}
+	if logErr := st.InsertLog(store.LogRow{
+		Timestamp: start, Project: p.Name, Status: status, Error: message,
+		DurationMs: duration.Milliseconds(),
+	}); logErr != nil {
+		return Result{Project: p.Name, Status: "error", Error: logErr.Error(), Duration: duration}
+	}
+	return Result{Project: p.Name, Status: status, Error: message, Duration: duration}
 }
 
 func runSelf(cfg *config.Config, st *store.Store, opts Options) Result {

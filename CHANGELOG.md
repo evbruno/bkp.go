@@ -5,6 +5,13 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.0.8] - 2026-12-03
+
+### Added
+
+- Command-only projects can run backup commands that create their own artifacts,
+  without requiring a source file or file hashing/compression.
+
 ## [0.0.7] - 2026-10-07
 
 ### Added

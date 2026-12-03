@@ -122,6 +122,34 @@ func TestRun_FailureIsolation(t *testing.T) {
 	}
 }
 
+func TestRun_CommandOnlyProject(t *testing.T) {
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "ran.txt")
+	cfg := &config.Config{
+		Target: filepath.Join(dir, "orchestrator.sqlite3"),
+		Projects: []config.Project{{
+			Name: "generated", BaseDir: dir,
+			Command: "pwd > " + marker,
+		}},
+	}
+	cfg.BackupSelf = boolPtr(false)
+
+	results := Run(cfg, newTestStore(t), Options{})
+	if results[0].Status != "ok" {
+		t.Fatalf("status = %q, want ok (error=%s)", results[0].Status, results[0].Error)
+	}
+	if results[0].FileName != "" || results[0].SHA1 != "" || results[0].Artifact != "" {
+		t.Errorf("command-only result includes source-file metadata: %+v", results[0])
+	}
+	got, err := os.ReadFile(marker)
+	if err != nil {
+		t.Fatalf("reading command marker: %v", err)
+	}
+	if strings.TrimSpace(string(got)) != dir {
+		t.Errorf("command ran in %q, want %q", strings.TrimSpace(string(got)), dir)
+	}
+}
+
 func TestRun_DryRunSkipsExecution(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "app.db"), []byte("data"), 0o644); err != nil {

@@ -14,8 +14,7 @@ const (
 	defaultTargetFile = "bkp.sqlite3"
 )
 
-// Project describes a single backup unit: a source file under base_dir,
-// compressed (by default) and handed to command as {{file}}.
+// Project describes either a source file under base_dir or a command-only job.
 type Project struct {
 	Name           string `yaml:"name"`
 	BaseDir        string `yaml:"base_dir"`
@@ -212,11 +211,11 @@ func (c *Config) Validate() error {
 		if p.Name == "" {
 			return fmt.Errorf("projects[%d]: name is required", i)
 		}
-		if p.BaseDir == "" {
-			return fmt.Errorf("project %q: base_dir is required", p.Name)
+		if p.File != "" && p.BaseDir == "" {
+			return fmt.Errorf("project %q: base_dir is required when file is set", p.Name)
 		}
-		if p.File == "" {
-			return fmt.Errorf("project %q: file is required", p.Name)
+		if p.File == "" && p.BaseDir != "" {
+			return fmt.Errorf("project %q: file is required when base_dir is set", p.Name)
 		}
 		if p.Command == "" {
 			return fmt.Errorf("project %q: command is required", p.Name)
