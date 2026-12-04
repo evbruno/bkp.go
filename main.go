@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bufio"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"runtime"
@@ -46,6 +48,12 @@ func runBackup(args []string) {
 	configPath := fs.String("config", "", "path to backup spec YAML (optional: defaults to BKP_CONFIG or $HOME/.config/bkp/bkp.yaml)")
 	dryRun := fs.Bool("dry-run", false, "validate config and report what would run, without executing anything")
 	showVersion := fs.Bool("version", false, "print version and exit")
+	var interactive bool
+	fs.BoolVar(&interactive, "i", false, "ask whether to run each service")
+	fs.BoolVar(&interactive, "interactive", false, "ask whether to run each service")
+	var service string
+	fs.StringVar(&service, "s", "", "run only the named service")
+	fs.StringVar(&service, "service", "", "run only the named service")
 	fs.Usage = func() {
 		out := fs.Output()
 		fmt.Fprint(out, `Usage: bkp [flags]          run every project's backup
@@ -63,6 +71,10 @@ Flags:
 		printVersionReport()
 		return
 	}
+	if interactive && service != "" {
+		fmt.Fprintln(os.Stderr, "error: -i/--interactive cannot be combined with -s/--service")
+		os.Exit(2)
+	}
 
 	resolvedConfigPath, configSource, err := config.ResolveConfigPath(*configPath)
 	if err != nil {
@@ -75,6 +87,24 @@ Flags:
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
+	}
+
+	if service != "" {
+		selected, err := findService(cfg.Projects, service)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			os.Exit(1)
+		}
+		cfg.Projects = []config.Project{selected}
+		backupSelf := false
+		cfg.BackupSelf = &backupSelf
+	}
+	if interactive {
+		cfg.Projects, err = chooseServices(cfg.Projects, os.Stdin, os.Stdout)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			os.Exit(1)
+		}
 	}
 
 	st, err := store.Open(cfg.Target)
@@ -95,6 +125,49 @@ Flags:
 	if printSummary(cfg.Title, results) {
 		os.Exit(1)
 	}
+}
+
+func findService(projects []config.Project, name string) (config.Project, error) {
+	for _, project := range projects {
+		if project.Name == name {
+			return project, nil
+		}
+	}
+	return config.Project{}, fmt.Errorf("unknown service %q", name)
+}
+
+func chooseServices(projects []config.Project, in io.Reader, out io.Writer) ([]config.Project, error) {
+	reader := bufio.NewReader(in)
+	selected := make([]config.Project, 0, len(projects))
+	for _, project := range projects {
+		for {
+			if _, err := fmt.Fprintf(out, "Backup %s? [b]kp/[s]kip: ", project.Name); err != nil {
+				return nil, fmt.Errorf("writing prompt: %w", err)
+			}
+			answer, err := reader.ReadString('\n')
+			if err != nil && err != io.EOF {
+				return nil, fmt.Errorf("reading choice for service %q: %w", project.Name, err)
+			}
+			if err == io.EOF && answer == "" {
+				return nil, fmt.Errorf("reading choice for service %q: %w", project.Name, io.ErrUnexpectedEOF)
+			}
+			switch strings.ToLower(strings.TrimSpace(answer)) {
+			case "bkp", "b":
+				selected = append(selected, project)
+			case "skip", "s":
+			default:
+				if _, writeErr := fmt.Fprintln(out, "Please enter bkp (b) or skip (s)."); writeErr != nil {
+					return nil, fmt.Errorf("writing prompt: %w", writeErr)
+				}
+				if err == io.EOF {
+					return nil, fmt.Errorf("reading choice for service %q: %w", project.Name, io.ErrUnexpectedEOF)
+				}
+				continue
+			}
+			break
+		}
+	}
+	return selected, nil
 }
 
 func printVersionReport() {

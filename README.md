@@ -68,11 +68,15 @@ bkp status
 ## Command usage
 
 ```sh
-bkp [--config path/to/spec.yaml] [--dry-run]
+bkp [--config path/to/spec.yaml] [--dry-run] [-i] [-s service]
 bkp status [--config path/to/spec.yaml]
 bkp --version
 bkp version
 ```
+
+`-i` / `--interactive` prompts for each configured service; enter `bkp` or
+`b` to back it up, or `skip` or `s` to skip it. `-s` / `--service` runs only
+the named service, without the orchestrator self-backup. For example: `bkp -s app-one`.
 
 ### `--config` path resolution
 

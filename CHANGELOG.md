@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. Format loosely
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.0.11] - 2026-12-04
+
+### Added
+
+- `bkp -i` / `--interactive` prompts for each service; `bkp` / `b` backs it up
+  and `skip` / `s` skips it.
+- `bkp -s` / `--service` runs only the named service.
+
 ## [Unreleased]
 
 ## [0.0.10] - 2026-12-03
